@@ -218,7 +218,8 @@ No upstream counterpart (upstream generates `src/dkms.conf` at install time).
 Payload values: `PACKAGE_NAME=clevo-keyboard`, `PACKAGE_VERSION=4.6.2`,
 exactly three modules (clevo_keyboard, clevo_wmi, clevo_acpi, all
 `BUILT_MODULE_LOCATION=src/`), explicit
-`MAKE[0]="make KDIR=/lib/modules/${kernelver}/build"`, `CLEAN="make clean"`,
+`MAKE[0]="make KDIR=/lib/modules/${kernelver}/build"` (no `CLEAN`: dkms 3.x removes
+the build tree itself and warns on `CLEAN`),
 `AUTOINSTALL="yes"`. The upstream template debian/tuxedo-drivers.dkms has
 `PACKAGE_NAME="tuxedo-drivers"`, 23 module stanzas, and no explicit MAKE[0].
 
