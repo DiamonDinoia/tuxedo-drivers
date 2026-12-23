@@ -2,6 +2,8 @@
 # juno/selftest.sh -- host-only checks, no EC access, no root. Usage: make test
 #   flexicharger  src/clevo_keyboard.h flexicharger code against a fake EC
 #                 (juno/flexicharger-test.c), built with ASan/UBSan
+#   provenance    dkms.conf names the release in package.yml of juno/BASE-REF,
+#                 and that commit is the one the fork's patches sit on
 #   build         make -C build -j2, run from outside the tree, of the module
 #                 trio against KDIR (default: running kernel) exits 0 with no
 #                 warning line; kbuild's "compiler differs" note is host
@@ -23,6 +25,28 @@ if gcc -std=gnu11 -Wall -Werror -g -fsanitize=address,undefined -fno-sanitize-re
 	echo "CHECK flexicharger PASS"
 else
 	echo "CHECK flexicharger FAIL"
+	RC=1
+fi
+
+ver=$(sed -n 's/^PACKAGE_VERSION=\(.*\)+diamon[0-9]*$/\1/p' "$REPO/dkms.conf")
+base=$(cat "$REPO/juno/BASE-REF")
+up=$(git -C "$REPO" show "$base:package.yml" | sed -n 's/^  - version: "\(.*\)"/\1/p' | head -1)
+# The first fork patch deletes package.yml, so its parent is the real base.
+real=$(git -C "$REPO" rev-parse -q --verify "$(git -C "$REPO" log -1 --format=%H --diff-filter=D HEAD -- package.yml)^")
+bad=
+if [ -z "$up" ]; then
+	bad="no version in package.yml of juno/BASE-REF '$base'"
+elif [ -z "$ver" ]; then
+	bad="dkms.conf PACKAGE_VERSION is not <version>+diamonN"
+elif [ "$ver" != "$up" ]; then
+	bad="dkms.conf has $ver, package.yml of juno/BASE-REF has $up"
+elif [ -z "$real" ] || [ "$real" != "$base" ]; then
+	bad="juno/BASE-REF has '$base', the fork's patches sit on '$real'"
+fi
+if [ -z "$bad" ]; then
+	echo "CHECK provenance PASS ($ver is $base)"
+else
+	echo "CHECK provenance FAIL ($bad)"
 	RC=1
 fi
 

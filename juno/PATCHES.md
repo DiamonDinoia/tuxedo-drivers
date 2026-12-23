@@ -1,17 +1,19 @@
-# Provenance: branch `rebase-4.22.3` vs upstream tuxedo-drivers v4.25.2
+# Provenance: this branch vs upstream tuxedo-drivers
 
-Documents every difference between the `rebase-4.22.3` branch tree and the
-upstream tuxedo-drivers tree it derives from. The branch base is now upstream
-v4.25.2 (clevo_acpi.c is a platform_driver since v4.24.0), carrying the fork's
-renames, gate-disable, payload layout and FlexiCharger patches unchanged in
-semantics. The previously vendored 4.6.2 payload is covered by the pre-rebase
+Documents every difference between this branch and the upstream release it is
+based on (clevo_acpi.c is a platform_driver since v4.24.0). The branch carries
+the fork's renames, gate-disable, payload layout and FlexiCharger patches
+unchanged in semantics. The previously vendored 4.6.2 payload is covered by the pre-rebase
 audit at the bottom.
 
 ## BASE-REF
 
-`07a681fc52c4ae0c90991247c1c1d8a62740eda4` — commit tagged `v4.25.2`
-(annotated tag object 39d2e4f43168bdf5e7c8903a6f9e1994495b2c22), upstream
-https://github.com/tuxedocomputers/tuxedo-drivers.git, dated 2026-11-13.
+`juno/BASE-REF` holds the commit of the upstream release tag
+(https://github.com/tuxedocomputers/tuxedo-drivers.git). `PACKAGE_VERSION` in
+`dkms.conf` names that release. No other file repeats the version. The first
+fork patch must delete upstream's `package.yml`: `make test` takes the parent of
+that commit as the real base. It fails when `BASE-REF` is not that commit, or
+when `PACKAGE_VERSION` does not name its release.
 
 ## Differences from BASE-REF
 
@@ -55,22 +57,22 @@ units.
   `DMI_MATCH` vendor strings "TUXEDO" -> "Notebook" (DMI_SYS_VENDOR,
   DMI_BOARD_VENDOR, DMI_CHASSIS_VENDOR). Dead code: the module is not built.
 
-### 5. dkms.conf is fork-side packaging (retained, PACKAGE_VERSION 4.25.2+diamon1)
+### 5. dkms.conf is fork-side packaging (retained)
 
 No upstream counterpart (upstream generates `src/dkms.conf` at install
 time). The fork keeps it as its only packaging: `PACKAGE_NAME=clevo-keyboard`,
-`PACKAGE_VERSION=4.25.2+diamon1`, three modules (clevo_keyboard, clevo_wmi,
-clevo_acpi). DKMS must skip kernels older than 6.6: v4.25.2's clevo_acpi.c uses
+`PACKAGE_VERSION=<upstream release>+diamonN`, three modules (clevo_keyboard, clevo_wmi,
+clevo_acpi). DKMS must skip kernels older than 6.6: clevo_acpi.c uses
 `acpi_dev_install_notify_handler()` and `acpi_dev_remove_notify_handler()`,
 which first appeared in mainline v6.6, so dkms.conf sets
 `BUILD_EXCLUSIVE_KERNEL_MIN="6.6"`.
 
-### 5a. clevo_acpi probe ordering (carried, fork patch on upstream v4.25.2 code)
+### 5a. clevo_acpi probe ordering (carried, fork patch on upstream code)
 
 `clevo_platform_probe()` in src/clevo_acpi.c now runs `devm_kzalloc()` first,
 fills `driver_data`, sets `active_driver_data`, and calls
 `clevo_keyboard_add_interface(&clevo_acpi_interface)` before it installs the
-ACPI notify handler. Upstream v4.25.2 installs the handler first. If the
+ACPI notify handler. Upstream installs the handler first. If the
 install fails, probe rolls both back (`clevo_keyboard_remove_interface()`,
 `active_driver_data = NULL`) and returns the error. This stops two leaks the
 driver core would leave after a failed probe (remove() runs only after a
@@ -118,7 +120,7 @@ upstream's `files/`, `pkg-tests/`, `package.yml`, `.editorconfig`,
 ```sh
 git clone https://github.com/tuxedocomputers/tuxedo-drivers.git
 cd tuxedo-drivers
-base=$(cat juno/BASE-REF)          # 07a681fc52c4ae0c90991247c1c1d8a62740eda4 (tag v4.25.2)
+base=$(cat juno/BASE-REF)
 mkdir /tmp/tux-base && git archive "$base" | tar -x -C /tmp/tux-base
 
 diff /tmp/tux-base/Makefile Makefile                                  # item 2
@@ -139,7 +141,7 @@ diff -r /usr/src/clevo-keyboard-4.6.2+diamon3/src/clevo_keyboard.h \
 # Pre-rebase audit: juno `clevo-keyboard 4.6.2-1` payload vs upstream tuxedo-drivers
 
 Historical record as of the vendored 4.6.2 payload; superseded by the
-`rebase-4.22.3` base above. Sections S2a/S2b/S6 remain the design documents
+upstream base in `juno/BASE-REF`. Sections S2a/S2b/S6 remain the design documents
 for the carried patches.
 
 Payload under audit: `/usr/share/clevo-keyboard/4.6.2` (17 files, dpkg-owned by

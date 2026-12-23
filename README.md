@@ -1,7 +1,7 @@
 # clevo-keyboard (Juno fork of tuxedo-drivers)
 
 The `clevo_keyboard`, `clevo_wmi` and `clevo_acpi` modules from
-[tuxedo-drivers](https://github.com/tuxedocomputers/tuxedo-drivers) v4.22.3, renamed from
+[tuxedo-drivers](https://github.com/tuxedocomputers/tuxedo-drivers) at `juno/BASE-REF`, renamed from
 `tuxedo_keyboard` and patched for a Tongfang V5xTNC_TND_TNE (Juno) with a cc4 flexicharger:
 the TUXEDO compatibility gate is disabled, charge thresholds pass through as raw percents, the
 live thresholds survive `CLEVO_CMD_SET_EVENTS_ENABLED` (module load, resume), and threshold
