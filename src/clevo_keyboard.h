@@ -719,6 +719,27 @@ static int clevo_cc4_flexicharger_write(const u8 *param_start,
 	return 0;
 }
 
+// The reply to a cc4 write is not decoded: compare the live values with the request
+static int clevo_cc4_flexicharger_check(const u8 *param_start,
+					const u8 *param_end,
+					const u8 *param_status)
+{
+	u8 start, end, status;
+	int result;
+
+	result = clevo_cc4_flexicharger_read(&start, &end, &status);
+	if (result)
+		return result == -ENODEV ? 0 : result;
+
+	// Each status other than 1 is Standard, see charge_type_show()
+	if ((param_start != NULL && start != *param_start) ||
+	    (param_end != NULL && end != *param_end) ||
+	    (param_status != NULL && (status == 1) != (*param_status == 1)))
+		return -EIO;
+
+	return 0;
+}
+
 static int clevo_flexicharger_read_unlocked(u8 *start, u8 *end, u8 *status)
 {
 	bool has_cc4_flexicharger;
@@ -793,8 +814,11 @@ static int clevo_flexicharger_write(const u8 *param_start,
 	result = clevo_flexicharger_write_unlocked(param_start, param_end,
 						    param_status);
 	// A store supersedes a snapshot that a failed restore left held
-	if (!result)
+	if (!result) {
 		clevo_flexicharger_preserve.held = false;
+		result = clevo_cc4_flexicharger_check(param_start, param_end,
+						      param_status);
+	}
 	mutex_unlock(&clevo_flexicharger_lock);
 
 	return result;

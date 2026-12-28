@@ -94,6 +94,9 @@ successful one): the installed handler and the registered interface.
   `method_call_pkgbuf` returns -EOPNOTSUPP. Design: S6 section below.
 - `158ad9c` — `power_supply_changed()` after charge_type and threshold
   writes.
+- `clevo_cc4_flexicharger_check()`: after a cc4 store the driver reads the live
+  values and returns -EIO if they are not the requested ones. The legacy store and
+  the restore after 0x46 have no such check.
 - Show-path EC re-read is NOT a fork delta: upstream show handlers call
   `clevo_flexicharger_read()` in both bases (v4.24.0 src/clevo_keyboard.h:835,
   :879, :919); nothing carried.

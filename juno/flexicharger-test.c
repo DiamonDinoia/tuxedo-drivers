@@ -107,6 +107,10 @@ static void ACPI_FREE(union acpi_object *o)
 }
 
 static struct { u8 live[3], nvram[3]; } ec;
+// Behaviour of a cc4 write: index in ec.live that does not change (-1: none),
+// status byte for Standard, start that the EC forces (0: none), next read fails
+static struct { int refuse; u8 standard, force_start; bool fail_read; } quirk;
+static bool fail_next_read;
 static int unlocked_ec_calls;
 
 static int ec_call(bool wmi, u8 cmd, u32 arg, union acpi_object **out)
@@ -130,6 +134,9 @@ static int ec_call(bool wmi, u8 cmd, u32 arg, union acpi_object **out)
 			memcpy(ec.nvram, ec.live, 3);
 		}
 		v = 0x76;
+	} else if (cmd == 0x04 && !wmi && fail_next_read) {
+		fail_next_read = false;
+		return -EIO;
 	} else if (cmd == 0x04 && !wmi) {
 		o = new_obj(ACPI_TYPE_BUFFER);
 		o->buffer.length = 256;
@@ -161,7 +168,14 @@ static int acpi_pkgbuf(u8 cmd, u8 *arg, u32 len, union acpi_object **out)
 	o = new_obj(ACPI_TYPE_BUFFER);
 	if (!clevo_flexicharger_lock.locked)
 		++unlocked_ec_calls;
-	memcpy(ec.live, arg + 1, 3);
+	for (int i = 0; i < 3; ++i)
+		if (i != quirk.refuse)
+			ec.live[i] = arg[1 + i];
+	if (ec.live[0] != 1)
+		ec.live[0] = quirk.standard;
+	if (quirk.force_start)
+		ec.live[1] = quirk.force_start;
+	fail_next_read = quirk.fail_read;
 	o->buffer.length = 4;
 	o->buffer.pointer = calloc(4, 1);
 	*out = o;
@@ -193,6 +207,7 @@ static void reset(u8 s, u8 a, u8 b, u8 ns, u8 na, u8 nb)
 	memset(&clevo_flexicharger_preserve, 0, sizeof(clevo_flexicharger_preserve));
 	supply_changed = 0;
 	unlocked_ec_calls = 0;
+	quirk = (typeof(quirk)){ .refuse = -1 };
 }
 
 static bool live_is(u8 s, u8 a, u8 b) { return ec.live[0] == s && ec.live[1] == a && ec.live[2] == b; }
@@ -255,6 +270,34 @@ int main(void)
 	CHECK(charge_control_end_threshold_show(&bat.dev, NULL, buf) > 0 && !strcmp(buf, "85\n"));
 	END();
 
+	CASE("cc4 store of a value that the EC refuses fails and does not notify");
+	reset(1, 70, 80, 1, 70, 80);
+	active_clevo_interface = &acpi_if;
+	quirk.refuse = 0;
+	CHECK(charge_type_store(&bat.dev, NULL, "Standard", 8) == -EIO);
+	quirk.refuse = 1;
+	CHECK(charge_control_start_threshold_store(&bat.dev, NULL, "60", 2) == -EIO);
+	CHECK(charge_control_start_threshold_store(&bat.dev, NULL, "75", 2) == -EIO);
+	quirk.refuse = 2;
+	CHECK(charge_control_end_threshold_store(&bat.dev, NULL, "75", 2) == -EIO);
+	CHECK(charge_control_end_threshold_store(&bat.dev, NULL, "85", 2) == -EIO);
+	quirk.refuse = -1;
+	quirk.fail_read = true;
+	CHECK(charge_control_end_threshold_store(&bat.dev, NULL, "85", 2) == -EIO);
+	CHECK(supply_changed == 0);
+	END();
+
+	CASE("cc4 store checks only the requested field, and each status but 1 is Standard");
+	reset(1, 70, 80, 1, 70, 80);
+	active_clevo_interface = &acpi_if;
+	quirk.force_start = 50;
+	quirk.standard = 2;
+	CHECK(charge_control_end_threshold_store(&bat.dev, NULL, "85", 2) == 2);
+	CHECK(charge_type_store(&bat.dev, NULL, "Standard", 8) == 8);
+	CHECK(live_is(2, 50, 85));
+	CHECK(supply_changed == 2);
+	END();
+
 	CASE("legacy path over wmi: reads work, stores snap to the legacy table");
 	reset(1, 95, 100, 1, 95, 100);
 	active_clevo_interface = &wmi_if;
@@ -292,6 +335,19 @@ int main(void)
 	CHECK(!clevo_flexicharger_preserve.held);
 	clevo_flexicharger_set_events_enabled(); // resume
 	CHECK(live_is(1, 75, 85));
+	END();
+
+	CASE("a store that fails its check also drops the snapshot of a failed restore");
+	reset(1, 95, 100, 1, 70, 80);
+	add_interface(&wmi_if);
+	pkgbuf_fail_once = true;
+	add_interface(&acpi_if);
+	CHECK(clevo_flexicharger_preserve.held);
+	quirk.fail_read = true;
+	CHECK(charge_control_start_threshold_store(&bat.dev, NULL, "60", 2) == -EIO);
+	quirk.fail_read = false;
+	clevo_flexicharger_set_events_enabled(); // resume
+	CHECK(live_is(1, 60, 80));
 	END();
 
 	CASE("every EC object handed out was freed exactly once");
